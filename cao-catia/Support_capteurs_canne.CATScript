@@ -1,0 +1,128 @@
+Language="VBSCRIPT"
+' =====================================================================
+'  Canne intelligente - Piece 3 : support des 2 capteurs HC-SR04 (version 2)
+'  Construit a partir de la vue de cote (plan ZX) extrudee sur la largeur.
+'  Repere : x = 0 contre la face avant de la coque, y centre, z comme la coque.
+'  Capteur bas incline de 25 deg vers le sol, capteur haut de 15 deg vers le ciel.
+' =====================================================================
+Dim part1, body1, sf, hsf, geoSet
+Const PI = 3.14159265358979
+
+Sub CATMain()
+    Dim doc, sk, f, oe
+    Set doc = CATIA.Documents.Add("Part")
+    On Error Resume Next
+    doc.Product.PartNumber = "Support_capteurs_v2"
+    On Error GoTo 0
+    Set part1 = doc.Part
+    Set body1 = part1.MainBody
+    Set sf = part1.ShapeFactory
+    Set hsf = part1.HybridShapeFactory
+    Set oe = part1.OriginElements
+
+    ' 1. Dos (58 x 59 x 3 mm)
+    Set sk = NewSketch(oe.PlaneZX)
+    Set f = sk.OpenEdition()
+    PolyXZ f, Array(0, -1, 3, -1, 3, 58, 0, 58)
+    sk.CloseEdition
+    SymPad sk, 58
+
+    ' 2. Bloc du capteur bas (largeur 52 mm)
+    Set sk = NewSketch(oe.PlaneZX)
+    Set f = sk.OpenEdition()
+    PolyXZ f, Array(2.9, 0, 12.64, 0.69, 23.63, 24.25, 2.9, 26)
+    sk.CloseEdition
+    SymPad sk, 52
+
+    ' 3. Bloc du capteur haut (largeur 52 mm)
+    Set sk = NewSketch(oe.PlaneZX)
+    Set f = sk.OpenEdition()
+    PolyXZ f, Array(2.9, 31, 21.57, 31.77, 14.84, 56.88, 2.9, 57)
+    sk.CloseEdition
+    SymPad sk, 52
+
+    ' 4. Evidements pour les cartes (largeur 46 mm : il reste 2 joues de 3 mm)
+    Set sk = NewSketch(oe.PlaneZX)
+    Set f = sk.OpenEdition()
+    PolyXZ f, Array(3, -10, 4.9, -10, 22.85, 28.5, 3, 28.5)
+    sk.CloseEdition
+    SymPocket sk, 46
+    Set sk = NewSketch(oe.PlaneZX)
+    Set f = sk.OpenEdition()
+    PolyXZ f, Array(3, 28.5, 19.86, 28.5, 10.88, 62, 3, 62)
+    sk.CloseEdition
+    SymPocket sk, 46
+
+    ' 5. Trous des transducteurs (diam 16,5 mm, entraxe 26 mm), perces selon X
+    Dim pl17
+    Set pl17 = OffsetPlane(oe.PlaneYZ, 17)
+    Set sk = NewSketch(pl17)
+    Set f = sk.OpenEdition()
+    f.CreateClosedCircle -13, 13, 8.25
+    f.CreateClosedCircle 13, 13, 8.25
+    f.CreateClosedCircle -13, 44, 8.25
+    f.CreateClosedCircle 13, 44, 8.25
+    sk.CloseEdition
+    SymPocket sk, 26
+
+    ' 6. Dos : 2 trous de fixation sur la coque + passage des fils
+    Dim plDos
+    Set plDos = OffsetPlane(oe.PlaneYZ, 1.5)
+    Set sk = NewSketch(plDos)
+    Set f = sk.OpenEdition()
+    f.CreateClosedCircle -20, 15, 1.6
+    f.CreateClosedCircle 20, 15, 1.6
+    f.CreateLine -15, 10, 15, 10
+    f.CreateLine 15, 10, 15, 20
+    f.CreateLine 15, 20, -15, 20
+    f.CreateLine -15, 20, -15, 10
+    sk.CloseEdition
+    SymPocket sk, 5
+
+    part1.Update
+    CATIA.ActiveWindow.ActiveViewer.Reframe
+End Sub
+
+' Esquisse sur le plan ZX : CATIA y met l'axe horizontal selon Z et le vertical selon X
+' On donne donc des couples (x, z) et on dessine (z, x).
+Sub PolyXZ(f, pts)
+    Dim k, n, k2
+    n = (UBound(pts) + 1) / 2
+    For k = 0 To n - 1
+        k2 = (k + 1) Mod n
+        f.CreateLine pts(2 * k + 1), pts(2 * k), pts(2 * k2 + 1), pts(2 * k2)
+    Next
+End Sub
+
+Function NewSketch(pl)
+    part1.InWorkObject = body1
+    Set NewSketch = body1.Sketches.Add(pl)
+End Function
+
+Function OffsetPlane(base, d)
+    If IsEmpty(geoSet) Then
+        Set geoSet = part1.HybridBodies.Add()
+        geoSet.Name = "Plans de construction"
+    End If
+    Dim pl
+    Set pl = hsf.AddNewPlaneOffset(base, d, False)
+    geoSet.AppendHybridShape pl
+    part1.Update
+    Set OffsetPlane = pl
+End Function
+
+Sub SymPad(sk, w)
+    Dim pd
+    part1.InWorkObject = body1
+    Set pd = sf.AddNewPad(sk, w / 2)
+    pd.IsSymmetric = True
+    part1.Update
+End Sub
+
+Sub SymPocket(sk, w)
+    Dim pk
+    part1.InWorkObject = body1
+    Set pk = sf.AddNewPocket(sk, w / 2)
+    pk.IsSymmetric = True
+    part1.Update
+End Sub

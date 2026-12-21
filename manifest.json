@@ -1,0 +1,26 @@
+{
+  "name": "Bassira – بصيرة",
+  "short_name": "Bassira",
+  "description": "Bassira, la canne intelligente : guidage vocal, stations de tram, suivi et alertes SOS pour les proches.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f8",
+  "theme_color": "#0b6e8a",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

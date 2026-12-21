@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bassira</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b6e8a">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bassira">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   Canne intelligente - application v2
+   Deux profils : PROCHE (suivi a distance) et UTILISATEUR (guidage vocal)
+   ===================================================================== */
+:root{--bg:#f4f6f8;--card:#fff;--ink:#132430;--muted:#5d6b75;--brand:#0b6e8a;--ok:#1d8a4e;--sos:#d62828;--warn:#e08e0b;--tram:#f28c00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--brand);color:#fff;padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:20px;font-weight:800;flex:1}
+header button{background:#fff2;color:#fff;border:0;border-radius:10px;padding:8px 12px;font:600 14px Inter,sans-serif;min-height:40px}
+.vue{display:none}.vue.active{display:block}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:14px;padding:16px;box-shadow:0 2px 10px #0001;margin-bottom:14px}
+.card h2{margin:0 0 10px;font-size:17px}
+.muted{color:var(--muted);font-size:14px}
+.big{font-size:28px;font-weight:800;line-height:1.15}
+.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #eef1f3}
+.row:last-child{border:0}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:12px;padding:12px 16px;font:600 16px Inter,sans-serif;cursor:pointer;text-decoration:none;min-height:48px}
+.p{background:var(--brand);color:#fff}.s{background:#e7eef2;color:var(--ink)}.r{background:var(--sos);color:#fff}.t{background:var(--tram);color:#111}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+input{width:100%;font:16px Inter,sans-serif;padding:12px;border:2px solid #cfd8de;border-radius:10px;margin:6px 0 12px}
+label{font-weight:600;font-size:14px}
+:focus-visible{outline:3px solid var(--tram);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ===================== ACCUEIL ===================== -->
+<style>
+#accueil .choix{display:grid;gap:14px;margin-top:10px}
+#accueil .choix button{flex-direction:column;align-items:flex-start;text-align:left;padding:20px;min-height:110px;border-radius:16px}
+#accueil .choix b{font-size:20px}
+#accueil .choix span{font-weight:400;font-size:15px;opacity:.9}
+</style>
+<section id="accueil" class="vue">
+  <header><h1>Bassira · بصيرة</h1></header>
+  <div class="wrap">
+    <div class="card">
+      <p class="big" style="margin:0 0 6px">Bienvenue sur Bassira</p>
+      <p style="margin:0 0 8px;font-size:15px">La canne intelligente qui guide, protège et rassure les proches.</p>
+      <p class="muted" style="margin:0">Choisissez votre profil. Vous pourrez le changer à tout moment.</p>
+      <div class="choix">
+        <button class="p" id="goUtil"><b>J'utilise la canne</b><span>Guidage vocal, stations de tram, bouton d'urgence, connexion à la canne</span></button>
+        <button class="s" id="goProche"><b>Je suis un proche</b><span>Suivre la position de la personne et recevoir ses alertes</span></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== CONNEXION A UNE CANNE ===================== -->
+<section id="reglages" class="vue">
+  <header><h1>Connexion à une canne</h1><button id="regRetour">Retour</button></header>
+  <div class="wrap">
+    <div class="card">
+      <h2>Code de la canne</h2>
+      <p class="muted">Le code est imprimé sur le boîtier de la canne, par exemple CANNE-001. Tapez DEMO pour essayer sans canne.</p>
+      <label for="code">Code</label><input id="code" autocomplete="off" placeholder="CANNE-001">
+      <label for="nom">Prénom de l'utilisateur de la canne</label><input id="nom" placeholder="Ahmed">
+      <label for="tel">Numéro de téléphone de l'utilisateur</label><input id="tel" type="tel" placeholder="+212 6…">
+      <div class="btns"><button class="p" id="regOk">Enregistrer</button></div>
+      <p class="muted" id="regMsg"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== PROCHE ===================== -->
+<style>
+#map{height:52vh;min-height:300px;border-radius:14px;box-shadow:0 2px 10px #0002;margin-bottom:14px}
+#banniere{display:none;background:var(--sos);color:#fff;padding:14px;font-weight:800;font-size:18px;text-align:center;animation:clign 1s infinite}
+@keyframes clign{50%{opacity:.75}}
+#etat.ok{color:var(--ok)}#etat.sos{color:var(--sos)}#etat.off{color:var(--warn)}
+.grid2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+#alertes{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto}
+#alertes li{padding:8px 0;border-bottom:1px solid #eef1f3;font-size:14px}
+#alertes b{color:var(--sos)}
+.barre{height:10px;background:#e7eef2;border-radius:99px;overflow:hidden;margin-top:6px}
+.barre i{display:block;height:100%;background:var(--ok)}
+</style>
+<section id="proche" class="vue">
+  <header><h1 id="pTitre">Suivi</h1><button id="pReg">Canne</button><button id="pHome">Profil</button></header>
+  <div id="banniere">ALERTE : la personne a besoin d'aide</div>
+  <div class="wrap grid2">
+    <div><div id="map"></div></div>
+    <aside>
+      <div class="card">
+        <h2>État</h2>
+        <div class="big" id="etat">Connexion…</div>
+        <div class="muted" id="maj">—</div>
+        <div class="btns">
+          <a class="btn r" id="appeler" href="#">Appeler</a>
+          <a class="btn p" id="lienMaps" href="#" target="_blank" rel="noopener">Google Maps</a>
+          <button class="s" id="centrer">Centrer</button>
+        </div>
+        <p class="muted" id="telTxt"></p>
+      </div>
+      <div class="card">
+        <h2>Station de tram la plus proche</h2>
+        <div id="pTram" class="muted">Chargement des stations…</div>
+      </div>
+      <div class="card">
+        <h2>Détails</h2>
+        <div class="row"><span>Source</span><span id="source">—</span></div>
+        <div class="row"><span>Distance parcourue</span><span id="dist">—</span></div>
+        <div class="row"><span>Batterie</span><span id="batt">—</span></div>
+        <div class="barre"><i id="battBarre" style="width:0%"></i></div>
+      </div>
+      <div class="card">
+        <h2>Historique des alertes</h2>
+        <ul id="alertes"><li class="muted">Aucune alerte</li></ul>
+        <div class="btns"><button class="s" id="vu">Marquer comme vu</button></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ===================== UTILISATEUR (non-voyant) ===================== -->
+<style>
+#utilisateur{background:#0d1b22;color:#fff;min-height:100vh}
+#utilisateur header{background:#0d1b22;border-bottom:1px solid #fff2}
+#utilisateur .wrap{display:grid;gap:12px}
+.gros{width:100%;min-height:92px;font-size:24px;font-weight:800;border-radius:18px}
+.gros.sos{min-height:130px;font-size:30px}
+#annonce{font-size:20px;line-height:1.4;background:#ffffff12;border-radius:14px;padding:16px;min-height:90px}
+#uEtat{font-size:14px;color:#b9c7cf}
+</style>
+<section id="utilisateur" class="vue">
+  <header><h1>Mode guidage</h1><button id="uReg">Canne</button><button id="uHome">Profil</button></header>
+  <div class="wrap">
+    <div id="annonce" aria-live="assertive">Touchez « Démarrer » pour activer la voix et le GPS.</div>
+    <button class="gros p" id="uStart">Démarrer</button>
+    <button class="gros t" id="uTram">Station de tram la plus proche</button>
+    <button class="gros s" id="uOu">Où suis-je ?</button>
+    <button class="gros s" id="uVoix">Commande vocale</button>
+    <button class="gros s" id="uBle">Connecter la canne (Bluetooth)</button>
+    <button class="gros sos r" id="uSos">SOS – appeler à l'aide</button>
+    <div id="uEtat">GPS : inactif · Canne : non connectée · Envoi aux proches : —</div>
+  </div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+// =====================================================================
+// CONFIGURATION
+// URL de la Realtime Database Firebase (vide = mode démo, rien n'est envoyé)
+// ex : "https://canne-intelligente-default-rtdb.europe-west1.firebasedatabase.app"
+const DB_URL = "";
+// Service Bluetooth de la canne (le même UUID devra être dans le code ESP32)
+const BLE_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+const BLE_NOTIF   = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+// =====================================================================
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('canne_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('canne_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+let profil = store.get('profil', null), code = store.get('code', 'DEMO');
+let nom = store.get('nom', ''), tel = store.get('tel', '');
+
+// ---------- Navigation entre les écrans ----------
+let vueApresReg = 'accueil';
+function montrer(v) {
+  document.querySelectorAll('.vue').forEach(s => s.classList.toggle('active', s.id === v));
+  if (v === 'proche') { demarrerProche(); setTimeout(() => carte && carte.invalidateSize(), 50); }
+}
+function ouvrirReglages(retour) {
+  vueApresReg = retour; $('code').value = code; $('nom').value = nom; $('tel').value = tel; $('regMsg').textContent = '';
+  montrer('reglages');
+}
+$('goUtil').onclick = () => { profil = 'utilisateur'; store.set('profil', profil); montrer('utilisateur'); };
+$('goProche').onclick = () => { profil = 'proche'; store.set('profil', profil); store.get('code', null) ? montrer('proche') : ouvrirReglages('proche'); };
+$('pHome').onclick = $('uHome').onclick = () => { clearInterval(minuteur); montrer('accueil'); };
+$('pReg').onclick = () => ouvrirReglages('proche');
+$('uReg').onclick = () => ouvrirReglages('utilisateur');
+$('regRetour').onclick = () => montrer(vueApresReg);
+$('regOk').onclick = () => {
+  const c = $('code').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  if (!c) { $('regMsg').textContent = 'Entrez le code de la canne.'; return; }
+  code = c; nom = $('nom').value.trim(); tel = $('tel').value.trim();
+  store.set('code', code); store.set('nom', nom); store.set('tel', tel);
+  majEntete(); resetProche();
+  montrer(vueApresReg);
+};
+function majEntete() {
+  $('pTitre').textContent = nom ? 'Suivi de ' + nom : 'Suivi de la canne ' + code;
+  $('appeler').href = tel ? 'tel:' + tel.replace(/\s/g, '') : '#';
+  $('appeler').style.display = tel ? '' : 'none';
+  $('telTxt').textContent = tel ? 'Numéro : ' + tel : 'Ajoutez un numéro dans « Canne » pour pouvoir appeler.';
+}
+
+// ---------- Outils géographiques ----------
+const rad = x => x * Math.PI / 180;
+function distanceM(a, b) {
+  const R = 6371000, dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function cap(a, b) {
+  const y = Math.sin(rad(b[1] - a[1])) * Math.cos(rad(b[0]));
+  const x = Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1]));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+const DIRS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
+const direction = deg => DIRS.at(Math.round(deg / 45) % 8);
+const metres = m => m < 1000 ? Math.round(m / 10) * 10 + ' mètres' : (m / 1000).toFixed(1).replace('.', ',') + ' kilomètres';
+
+// ---------- Stations de tram de Casablanca (OpenStreetMap, mises en cache 7 jours) ----------
+let stations = [];
+const OVERPASS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter'
+];
+// Toutes les façons dont une station de tram peut être notée dans OpenStreetMap
+const BBOX = '(33.40,-7.80,33.70,-7.40)';
+const REQ = '[out:json][timeout:25];(' +
+  'nwr["railway"="tram_stop"]' + BBOX + ';' +
+  'nwr["public_transport"="stop_position"]["tram"="yes"]' + BBOX + ';' +
+  'nwr["public_transport"="platform"]["tram"="yes"]' + BBOX + ';' +
+  'nwr["public_transport"="station"]["tram"="yes"]' + BBOX + ';' +
+  'nwr["railway"="station"]["station"~"tram|light_rail"]' + BBOX + ';' +
+  ');out center tags;';
+let erreurTram = '';
+async function chargerStations() {
+  const cache = store.get('trams', null);
+  if (cache && Date.now() - cache.t < 7 * 864e5 && cache.s.length) { stations = cache.s; return; }
+  const erreurs = [];
+  for (const url of OVERPASS) {
+    const ctl = new AbortController(), minut = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await fetch(url, {method: 'POST', body: 'data=' + encodeURIComponent(REQ),
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ctl.signal});
+      clearTimeout(minut);
+      if (!r.ok) { erreurs.push(new URL(url).host + ' : ' + r.status); continue; }
+      const j = await r.json(), groupes = {};
+      for (const n of j.elements || []) {
+        const nm = n.tags && (n.tags['name:fr'] || n.tags.name);
+        const lat = n.lat ?? n.center?.lat, lon = n.lon ?? n.center?.lon;
+        if (nm && lat != null) (groupes[nm] = groupes[nm] || []).push([lat, lon]);
+      }
+      stations = Object.entries(groupes).map(([nm, pts]) => ({
+        nom: nm,
+        lat: pts.reduce((s, p) => s + p[0], 0) / pts.length,
+        lon: pts.reduce((s, p) => s + p[1], 0) / pts.length
+      }));
+      if (stations.length) { store.set('trams', {t: Date.now(), s: stations}); erreurTram = ''; return; }
+      erreurs.push(new URL(url).host + ' : 0 station');
+    } catch (e) { clearTimeout(minut); erreurs.push(new URL(url).host + ' : ' + (e.name === 'AbortError' ? 'trop lent' : e.message)); }
+  }
+  erreurTram = erreurs.join(' · ');
+}
+function plusProche(p) {
+  let best = null;
+  for (const s of stations) { const d = distanceM(p, [s.lat, s.lon]); if (!best || d < best.d) best = {s, d}; }
+  return best;
+}
+let stationsPretes = chargerStations();
+
+// ---------- Firebase (API REST) ----------
+const chemin = () => DB_URL.replace(/\/$/, '') + '/cannes/' + encodeURIComponent(code);
+async function fbLire() { const r = await fetch(chemin() + '.json'); return r.json(); }
+async function fbEcrire(sous, val, methode) {
+  if (!DB_URL) return false;
+  try { const r = await fetch(chemin() + '/' + sous + '.json', {method: methode || 'PUT', body: JSON.stringify(val)}); return r.ok; }
+  catch (e) { return false; }
+}
+
+// =====================================================================
+// PROFIL PROCHE
+// =====================================================================
+let carte = null, point, trace, dernier = null, alertesVues = 0, dejaSignalees = 0, suivre = true, minuteur = null;
+const demo = {lat: 33.5950, lon: -7.6187, dir: 0.8, batt: 87, alertes: [], debut: Date.now()};
+function resetProche() { if (trace) trace.setLatLngs([]); dejaSignalees = 0; alertesVues = 0; demo.alertes = []; demo.debut = Date.now(); }
+
+let audio = null;
+addEventListener('pointerdown', () => { if (!audio) try { audio = new AudioContext(); } catch (e) {} }, {once: true});
+function alarme() {
+  try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 800]); } catch (e) {}
+  if (!audio) return;
+  for (let i = 0; i < 3; i++) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 1200; o.connect(g); g.connect(audio.destination);
+    const t = audio.currentTime + i * 0.5;
+    g.gain.setValueAtTime(0.3, t); g.gain.setValueAtTime(0, t + 0.3); o.start(t); o.stop(t + 0.3);
+  }
+}
+
+function demarrerProche() {
+  majEntete();
+  if (typeof L === 'undefined') { $('etat').textContent = 'Carte indisponible : vérifiez internet'; $('etat').className = 'off'; return; }
+  if (!carte) {
+    carte = L.map('map').setView([33.5731, -7.5898], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}).addTo(carte);
+    trace = L.polyline([], {color: '#0b6e8a', weight: 4, opacity: .6}).addTo(carte);
+    const trams = L.layerGroup().addTo(carte);
+    point = L.circleMarker([33.5731, -7.5898], {radius: 10, color: '#fff', weight: 3, fillColor: '#0b6e8a', fillOpacity: 1}).addTo(carte);
+    carte.on('dragstart', () => suivre = false);
+    stationsPretes.then(() => stations.forEach(s =>
+      L.circleMarker([s.lat, s.lon], {radius: 5, color: '#fff', weight: 2, fillColor: '#f28c00', fillOpacity: 1})
+        .bindTooltip('Tram : ' + s.nom).addTo(trams)));
+  }
+  clearInterval(minuteur);
+  const reel = DB_URL && code !== 'DEMO';
+  const tick = reel ? lireReel : pasDemo;
+  tick(); minuteur = setInterval(tick, reel ? 5000 : 2000);
+}
+
+function afficher(d) {
+  const p = [d.position.lat, d.position.lon];
+  point.setLatLng(p);
+  const pts = trace.getLatLngs();
+  if (!pts.length || distanceM([pts.at(-1).lat, pts.at(-1).lng], p) > 2) trace.addLatLng(p);
+  if (suivre) carte.panTo(p);
+  const age = (Date.now() - d.position.t) / 1000, alertes = d.alertes || [];
+  const nouvelles = alertes.length - alertesVues, etat = $('etat');
+  if (nouvelles > 0) { etat.textContent = 'SOS !'; etat.className = 'sos'; }
+  else if (age > 90) { etat.textContent = 'Hors ligne'; etat.className = 'off'; }
+  else { etat.textContent = 'Tout va bien'; etat.className = 'ok'; }
+  $('banniere').style.display = nouvelles > 0 ? 'block' : 'none';
+  if (alertes.length > dejaSignalees) { dejaSignalees = alertes.length; alarme(); }
+  point.setStyle({fillColor: nouvelles > 0 ? '#d62828' : '#0b6e8a'});
+  $('maj').textContent = 'Position reçue à ' + new Date(d.position.t).toLocaleTimeString('fr-FR') + ' (il y a ' + Math.round(age) + ' s)';
+  $('lienMaps').href = 'https://maps.google.com/?q=' + p[0] + ',' + p[1];
+  $('source').textContent = d.position.src === 'telephone' ? 'GPS du téléphone' : d.position.src === 'canne' ? 'GPS de la canne' : 'Simulation';
+  let total = 0; const l = trace.getLatLngs();
+  for (let i = 1; i < l.length; i++) total += distanceM([l[i-1].lat, l[i-1].lng], [l[i].lat, l[i].lng]);
+  $('dist').textContent = total < 1000 ? Math.round(total) + ' m' : (total / 1000).toFixed(2) + ' km';
+  const b = Math.max(0, Math.min(100, d.position.batt ?? 0));
+  $('batt').textContent = d.position.batt == null ? '—' : b + ' %';
+  $('battBarre').style.width = (d.position.batt == null ? 0 : b) + '%';
+  $('battBarre').style.background = b < 20 ? '#d62828' : b < 50 ? '#e08e0b' : '#1d8a4e';
+  const pp = plusProche(p);
+  $('pTram').textContent = pp ? pp.s.nom + ' — ' + metres(pp.d) + ' au ' + direction(cap(p, [pp.s.lat, pp.s.lon]))
+                              : (stations.length ? '—' : 'Stations indisponibles. ' + erreurTram);
+  const ul = $('alertes'); ul.replaceChildren();
+  if (!alertes.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'Aucune alerte'; ul.append(li); }
+  [...alertes].reverse().forEach(a => {
+    const li = document.createElement('li'), bb = document.createElement('b');
+    bb.textContent = a.type; li.append(bb, ' à ' + new Date(a.t).toLocaleTimeString('fr-FR'));
+    if (a.lat != null) {
+      const ln = document.createElement('a');
+      ln.href = 'https://maps.google.com/?q=' + a.lat + ',' + a.lon; ln.target = '_blank'; ln.textContent = 'voir';
+      li.append(' — ', ln);
+    }
+    ul.append(li);
+  });
+  dernier = d;
+}
+async function lireReel() {
+  try {
+    const d = await fbLire();
+    if (!d || !d.position) { $('etat').textContent = 'En attente de la canne…'; $('etat').className = 'off'; return; }
+    d.alertes = d.alertes ? Object.values(d.alertes).sort((a, b) => a.t - b.t) : [];
+    afficher(d);
+  } catch (e) { $('etat').textContent = 'Erreur de connexion'; $('etat').className = 'off'; }
+}
+// Démo : marche simulée en centre-ville, SOS au bout de 40 s
+function pasDemo() {
+  demo.dir += (Math.random() - 0.5) * 0.5;
+  demo.lat += Math.cos(demo.dir) * 0.00004; demo.lon += Math.sin(demo.dir) * 0.00005;
+  if (Math.random() < 0.05) demo.batt = Math.max(5, demo.batt - 1);
+  if (!demo.alertes.length && Date.now() - demo.debut > 40000) demo.alertes.push({type: 'SOS', lat: demo.lat, lon: demo.lon, t: Date.now()});
+  afficher({position: {lat: demo.lat, lon: demo.lon, t: Date.now(), batt: demo.batt, src: 'demo'}, alertes: demo.alertes});
+}
+$('centrer').onclick = () => { suivre = true; if (dernier) carte.setView([dernier.position.lat, dernier.position.lon], 17); };
+$('vu').onclick = () => { alertesVues = dernier?.alertes?.length || 0; if (dernier) afficher(dernier); };
+
+// =====================================================================
+// PROFIL UTILISATEUR (non-voyant) : voix, GPS, tram, commande vocale, Bluetooth, SOS
+// =====================================================================
+let pos = null, gpsActif = false, cible = null, derniereAnnonceCible = 0, bleOk = false, envoiOk = '—', dernierEnvoi = 0;
+
+function dire(texte, urgent) {
+  $('annonce').textContent = texte;
+  try {
+    if (urgent) speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(texte);
+    u.lang = 'fr-FR';
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function majEtatU() {
+  $('uEtat').textContent = 'GPS : ' + (pos ? 'actif (±' + Math.round(pos.acc) + ' m)' : gpsActif ? 'recherche…' : 'inactif') +
+    ' · Canne : ' + (bleOk ? 'connectée' : 'non connectée') + ' · Envoi aux proches : ' + envoiOk;
+}
+
+function demarrerGPS() {
+  if (gpsActif || !navigator.geolocation) return;
+  gpsActif = true; majEtatU();
+  navigator.geolocation.watchPosition(g => {
+    pos = {lat: g.coords.latitude, lon: g.coords.longitude, acc: g.coords.accuracy};
+    majEtatU(); guidageTram();
+    if (Date.now() - dernierEnvoi > 10000) {              // position envoyée aux proches toutes les 10 s
+      dernierEnvoi = Date.now();
+      fbEcrire('position', {lat: pos.lat, lon: pos.lon, t: Date.now(), src: 'telephone'})
+        .then(ok => { envoiOk = DB_URL ? (ok ? 'oui' : 'échec') : 'désactivé (démo)'; majEtatU(); });
+    }
+  }, () => { dire("Je n'ai pas accès au GPS. Autorisez la localisation pour cette application dans les réglages du téléphone.", true); gpsActif = false; majEtatU(); },
+  {enableHighAccuracy: true, maximumAge: 2000});
+}
+
+$('uStart').onclick = () => { dire('Guidage activé. Touchez ou dites : station de tram, où suis-je, ou aide.', true); demarrerGPS(); };
+
+async function annoncerTram() {
+  demarrerGPS();
+  if (!pos) { dire('Je cherche votre position GPS, un instant, puis réessayez.', true); return; }
+  if (!stations.length) { dire('Je charge la liste des stations de tram, un instant.', true); stationsPretes = chargerStations(); }
+  await stationsPretes;
+  if (!stations.length) {
+    dire('Je ne trouve pas la liste des stations de tram. Réessayez dans une minute.', true);
+    $('annonce').textContent += ' (Détail : ' + erreurTram + ')';
+    return;
+  }
+  const pp = plusProche([pos.lat, pos.lon]);
+  cible = pp.s; derniereAnnonceCible = pp.d;
+  dire('Station de tram la plus proche : ' + pp.s.nom + ', à ' + metres(pp.d) + ', direction ' + direction(cap([pos.lat, pos.lon], [pp.s.lat, pp.s.lon])) + '. Je vous guide.', true);
+}
+function guidageTram() {
+  if (!cible || !pos) return;
+  const d = distanceM([pos.lat, pos.lon], [cible.lat, cible.lon]);
+  if (d < 25) { dire('Vous êtes arrivé à la station ' + cible.nom + '.', true); cible = null; return; }
+  if (Math.abs(derniereAnnonceCible - d) >= 50) {        // nouvelle annonce tous les 50 m
+    derniereAnnonceCible = d;
+    dire(cible.nom + ' : encore ' + metres(d) + ', direction ' + direction(cap([pos.lat, pos.lon], [cible.lat, cible.lon])) + '.');
+  }
+}
+$('uTram').onclick = annoncerTram;
+
+async function ouSuisJe() {
+  demarrerGPS();
+  if (!pos) { dire('Je cherche votre position GPS, un instant, puis réessayez.', true); return; }
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=json&accept-language=fr&zoom=18&lat=' + pos.lat + '&lon=' + pos.lon);
+    const j = await r.json(), a = j.address || {};
+    const rue = a.road || a.pedestrian || a.footway || '', quartier = a.suburb || a.neighbourhood || a.quarter || '';
+    dire('Vous êtes ' + (rue ? 'sur ' + rue : 'ici') + (quartier ? ', quartier ' + quartier : '') + (a.city ? ', ' + a.city : '') + '.', true);
+  } catch (e) { dire('Je ne trouve pas le nom de la rue. Vérifiez la connexion internet.', true); }
+}
+$('uOu').onclick = ouSuisJe;
+
+async function sos(raison) {
+  dire('Alerte envoyée à vos proches. Restez où vous êtes.', true);
+  try { navigator.vibrate && navigator.vibrate([300, 100, 300, 100, 300]); } catch (e) {}
+  const ok = await fbEcrire('alertes', {type: raison || 'SOS', t: Date.now(), lat: pos ? pos.lat : null, lon: pos ? pos.lon : null}, 'POST');
+  if (!ok) $('annonce').textContent = DB_URL ? "L'alerte n'a pas pu partir : vérifiez internet." : "Mode démo : aucune base Firebase n'est configurée, l'alerte n'est pas envoyée.";
+}
+$('uSos').onclick = () => sos('SOS');
+
+// ---------- Commande vocale ----------
+const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
+$('uVoix').onclick = () => {
+  if (!Reco) { dire("La commande vocale n'est pas disponible ici. Utilisez les boutons.", true); return; }
+  const r = new Reco(); r.lang = 'fr-FR'; r.interimResults = false; r.maxAlternatives = 1;
+  dire('Je vous écoute.', true);
+  r.onresult = e => {
+    const t = e.results[0][0].transcript.toLowerCase();
+    if (/tram|station/.test(t)) annoncerTram();
+    else if (/où|ou suis|position|rue/.test(t)) ouSuisJe();
+    else if (/aide|sos|secours|urgence/.test(t)) sos('SOS vocal');
+    else dire("Je n'ai pas compris « " + t + " ». Dites : station, où suis-je, ou aide.", true);
+  };
+  r.onerror = () => dire("Je n'ai rien entendu. Réessayez.", true);
+  setTimeout(() => { try { r.start(); } catch (e) {} }, 900);
+};
+
+// ---------- Bluetooth : connexion à la canne (Chrome sur Android) ----------
+let dernierObstacle = 0;
+$('uBle').onclick = async () => {
+  if (!navigator.bluetooth) { dire("Le Bluetooth n'est pas disponible ici. Il fonctionne avec Chrome sur Android. Sur iPhone, la canne prévient par vibration.", true); return; }
+  try {
+    const dev = await navigator.bluetooth.requestDevice({filters: [{namePrefix: 'Canne'}], optionalServices: [BLE_SERVICE]});
+    const srv = await dev.gatt.connect();
+    const ch = await (await srv.getPrimaryService(BLE_SERVICE)).getCharacteristic(BLE_NOTIF);
+    await ch.startNotifications();
+    bleOk = true; majEtatU(); dire('Canne connectée.', true);
+    dev.addEventListener('gattserverdisconnected', () => { bleOk = false; majEtatU(); dire('La canne est déconnectée.', true); });
+    ch.addEventListener('characteristicvaluechanged', e => {
+      const msg = new TextDecoder().decode(e.target.value).trim();   // messages : "OBS:85:BAS", "OBS:60:HAUT", "SOS", "CHUTE"
+      if (msg === 'SOS') sos('SOS (canne)');
+      else if (msg === 'CHUTE') sos('Chute détectée');
+      else if (msg.startsWith('OBS:') && Date.now() - dernierObstacle > 3000) {
+        dernierObstacle = Date.now();
+        const [, cm, ou] = msg.split(':'), n = Number(cm);
+        dire('Obstacle ' + (ou === 'HAUT' ? 'en hauteur ' : '') + 'à ' + (n >= 100 ? (n / 100).toFixed(1).replace('.', ',') + ' mètre' : n + ' centimètres') + '.');
+      }
+    });
+  } catch (e) { dire('Connexion à la canne annulée ou impossible.', true); }
+};
+
+// ---------- Démarrage ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+majEntete();
+montrer(profil || 'accueil');
+}
+</script>
+</body>
+</html>

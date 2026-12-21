@@ -1,0 +1,110 @@
+Language="VBSCRIPT"
+' =====================================================================
+'  Canne intelligente - Piece 4 : collier = berceau + demi-collier (version 2)
+'  A imprimer en 2 exemplaires. Cree 2 pieces.
+'  Repere : axe du tube selon X en (y = 0, z = Z0) ; z = 0 = dessous de la coque.
+' =====================================================================
+Const D_TUBE = 13        ' diametre du tube de la canne : A MESURER
+Const JEU = 0.3
+Const PI = 3.14159265358979
+Dim part1, body1, sf, oe
+Dim RT, Z0, T0
+
+Sub CATMain()
+    RT = (D_TUBE + JEU) / 2
+    Z0 = -(RT + 4)
+    T0 = Atn(0.5 / Sqr(RT * RT - 0.25))
+    Berceau
+    DemiCollier
+End Sub
+
+Sub NewPart(nom)
+    Dim doc
+    Set doc = CATIA.Documents.Add("Part")
+    On Error Resume Next
+    doc.Product.PartNumber = nom
+    On Error GoTo 0
+    Set part1 = doc.Part
+    Set body1 = part1.MainBody
+    Set sf = part1.ShapeFactory
+    Set oe = part1.OriginElements
+End Sub
+
+' Plan YZ : horizontal = Y, vertical = Z.   Plan XY : horizontal = X, vertical = Y.
+Sub Berceau()
+    NewPart "Berceau_collier"
+    Dim sk, f, W, zb, yc
+    W = RT + 12: zb = Z0 + 0.5: yc = RT * Cos(T0)
+    Set sk = NewSketch(oe.PlaneYZ)
+    Set f = sk.OpenEdition()
+    f.CreateLine -W, 0, W, 0
+    f.CreateLine W, 0, W, zb
+    f.CreateLine W, zb, yc, zb
+    f.CreateCircle 0, Z0, RT, T0, PI - T0
+    f.CreateLine -yc, zb, -W, zb
+    f.CreateLine -W, zb, -W, 0
+    sk.CloseEdition
+    SymPad sk, 12
+    ' 2 trous de serrage diam 2,5 traversants
+    Set sk = NewSketch(oe.PlaneXY)
+    Set f = sk.OpenEdition()
+    f.CreateClosedCircle 0, -(RT + 3), 1.25
+    f.CreateClosedCircle 0, RT + 3, 1.25
+    sk.CloseEdition
+    SymPocket sk, 60
+    ' 2 trous de fixation sous la coque diam 2,5, profondeur 6
+    Set sk = NewSketch(oe.PlaneXY)
+    Set f = sk.OpenEdition()
+    f.CreateClosedCircle 0, -(RT + 9), 1.25
+    f.CreateClosedCircle 0, RT + 9, 1.25
+    sk.CloseEdition
+    SymPocket sk, 12
+    part1.Update
+    CATIA.ActiveWindow.ActiveViewer.Reframe
+End Sub
+
+Sub DemiCollier()
+    NewPart "Demi_collier"
+    Dim sk, f, W, zt, zb, yc
+    W = RT + 6: zt = Z0 - 0.5: zb = Z0 - RT - 3: yc = RT * Cos(T0)
+    Set sk = NewSketch(oe.PlaneYZ)
+    Set f = sk.OpenEdition()
+    f.CreateLine -W, zt, -yc, zt
+    f.CreateCircle 0, Z0, RT, PI + T0, 2 * PI - T0
+    f.CreateLine yc, zt, W, zt
+    f.CreateLine W, zt, W, zb
+    f.CreateLine W, zb, -W, zb
+    f.CreateLine -W, zb, -W, zt
+    sk.CloseEdition
+    SymPad sk, 12
+    ' 2 trous de passage diam 3,2 traversants
+    Set sk = NewSketch(oe.PlaneXY)
+    Set f = sk.OpenEdition()
+    f.CreateClosedCircle 0, -(RT + 3), 1.6
+    f.CreateClosedCircle 0, RT + 3, 1.6
+    sk.CloseEdition
+    SymPocket sk, 80
+    part1.Update
+    CATIA.ActiveWindow.ActiveViewer.Reframe
+End Sub
+
+Function NewSketch(pl)
+    part1.InWorkObject = body1
+    Set NewSketch = body1.Sketches.Add(pl)
+End Function
+
+Sub SymPad(sk, w)
+    Dim pd
+    part1.InWorkObject = body1
+    Set pd = sf.AddNewPad(sk, w / 2)
+    pd.IsSymmetric = True
+    part1.Update
+End Sub
+
+Sub SymPocket(sk, w)
+    Dim pk
+    part1.InWorkObject = body1
+    Set pk = sf.AddNewPocket(sk, w / 2)
+    pk.IsSymmetric = True
+    part1.Update
+End Sub

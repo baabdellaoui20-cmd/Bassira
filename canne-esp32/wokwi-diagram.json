@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "author": "PFE Canne intelligente",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-hc-sr04", "id": "us_bas", "top": -170, "left": -260, "attrs": { "distance": "250" } },
+    { "type": "wokwi-hc-sr04", "id": "us_haut", "top": -170, "left": 40, "attrs": { "distance": "300" } },
+    { "type": "wokwi-pushbutton", "id": "btn_sos", "top": 200, "left": -220, "attrs": { "color": "red", "label": "SOS" } },
+    { "type": "wokwi-buzzer", "id": "buzzer", "top": -40, "left": 260, "attrs": { "volume": "0.2" } },
+    { "type": "wokwi-led", "id": "vibreur", "top": 90, "left": 270, "attrs": { "color": "yellow", "label": "Vibreur" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 170, "left": 230, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-mpu6050", "id": "mpu", "top": 230, "left": 60, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:TX0", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX0", "$serialMonitor:TX", "", [] ],
+
+    [ "us_bas:VCC", "esp:VIN", "red", [] ],
+    [ "us_bas:GND", "esp:GND.1", "black", [] ],
+    [ "us_bas:TRIG", "esp:D5", "orange", [] ],
+    [ "us_bas:ECHO", "esp:D18", "purple", [] ],
+
+    [ "us_haut:VCC", "esp:VIN", "red", [] ],
+    [ "us_haut:GND", "esp:GND.1", "black", [] ],
+    [ "us_haut:TRIG", "esp:D23", "orange", [] ],
+    [ "us_haut:ECHO", "esp:D34", "purple", [] ],
+
+    [ "btn_sos:1.l", "esp:D32", "green", [] ],
+    [ "btn_sos:2.l", "esp:GND.2", "black", [] ],
+
+    [ "buzzer:2", "esp:D33", "blue", [] ],
+    [ "buzzer:1", "esp:GND.1", "black", [] ],
+
+    [ "esp:D25", "r1:1", "yellow", [] ],
+    [ "r1:2", "vibreur:A", "yellow", [] ],
+    [ "vibreur:C", "esp:GND.1", "black", [] ],
+
+    [ "mpu:VCC", "esp:3V3", "red", [] ],
+    [ "mpu:GND", "esp:GND.2", "black", [] ],
+    [ "mpu:SDA", "esp:D21", "blue", [] ],
+    [ "mpu:SCL", "esp:D22", "green", [] ]
+  ],
+  "dependencies": {}
+}

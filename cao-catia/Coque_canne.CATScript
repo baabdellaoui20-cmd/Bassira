@@ -1,0 +1,163 @@
+Language="VBSCRIPT"
+' =====================================================================
+'  Canne intelligente - Piece 1 : coque inferieure
+'  Macro CATIA V5 : Outils > Macro > Macros (Alt+F8) > Selectionner ce fichier > Executer
+'  Cotes en mm. Changer les valeurs ci-dessous puis relancer, ou modifier
+'  les parametres H et ep dans l'arbre une fois la piece creee.
+' =====================================================================
+
+Const L = 130        ' longueur exterieure
+Const LA = 58        ' largeur exterieure
+Const H = 30         ' hauteur
+Const EP = 2         ' epaisseur des parois
+Const R = 4          ' rayon des aretes verticales
+Const D_TUBE = 13    ' diametre du tube de la canne (A MESURER)
+Const JEU = 0.3
+Const LEVRE_H = 1.5
+Const PI = 3.14159265358979
+
+Dim part1, body1, sf, hsf, geoSet
+
+Sub CATMain()
+    Dim doc
+    Set doc = CATIA.Documents.Add("Part")
+    Set part1 = doc.Part
+    Set body1 = part1.MainBody
+    Set sf = part1.ShapeFactory
+    Set hsf = part1.HybridShapeFactory
+    part1.InWorkObject = body1
+
+    ' ----- Parametres -----
+    Dim params, pH, pEp
+    Set params = part1.Parameters
+    Set pH = params.CreateDimension("H", "LENGTH", H)
+    Set pEp = params.CreateDimension("ep", "LENGTH", EP)
+    params.CreateDimension "L", "LENGTH", L
+    params.CreateDimension "l", "LENGTH", LA
+    params.CreateDimension "D_tube", "LENGTH", D_TUBE
+
+    Dim planeXY, planeYZ
+    Set planeXY = part1.OriginElements.PlaneXY
+    Set planeYZ = part1.OriginElements.PlaneYZ
+
+    ' ----- 1. Bloc : rectangle a coins arrondis extrude de H -----
+    Dim sk, f
+    Set sk = body1.Sketches.Add(planeXY)
+    Set f = sk.OpenEdition()
+    RoundRect f, 0, 0, L, LA, R
+    sk.CloseEdition
+    part1.InWorkObject = body1
+    Dim pad1
+    Set pad1 = sf.AddNewPad(sk, H)
+    part1.Relations.CreateFormula "Formule_H", "", pad1.FirstLimit.Dimension, "H"
+    part1.Update
+
+    ' ----- 2. Coque : on enleve la face du dessus -----
+    Dim topFace, shell1
+    Set topFace = part1.CreateReferenceFromBRepName( _
+        "RSur:(Face:(Brp:(" & pad1.Name & ";2);None:();Cf11:());WithTemporaryBody;WithoutBuildError;WithSelectingFeatureSupport;MFBRepVersion_CXR15)", pad1)
+    Set shell1 = sf.AddNewShell(topFace, EP, 0)
+    part1.Relations.CreateFormula "Formule_ep", "", shell1.InternalThickness, "ep"
+    part1.Update
+
+    ' ----- 3. Bossages des vis du couvercle -----
+    Dim bx, by, i
+    bx = Array(EP + 3.5, L - EP - 3.5, EP + 3.5, L - EP - 3.5)
+    by = Array(EP + 3.5, EP + 3.5, LA - EP - 3.5, LA - EP - 3.5)
+    Set sk = body1.Sketches.Add(planeXY)
+    Set f = sk.OpenEdition()
+    For i = 0 To 3
+        f.CreateClosedCircle bx(i), by(i), 3.5
+    Next
+    sk.CloseEdition
+    part1.InWorkObject = body1
+    sf.AddNewPad sk, H - LEVRE_H - 0.3
+    part1.Update
+
+    ' trous des vis (diam 2,5) depuis le haut des bossages
+    Dim plBoss
+    Set plBoss = OffsetPlane(planeXY, H - LEVRE_H - 0.3)
+    Set sk = body1.Sketches.Add(plBoss)
+    Set f = sk.OpenEdition()
+    For i = 0 To 3
+        f.CreateClosedCircle bx(i), by(i), 1.25
+    Next
+    sk.CloseEdition
+    SymPocket sk, 10
+
+    ' ----- 4. Face arriere (x = 0) : USB-C 10 x 4 et interrupteur 13 x 9 -----
+    Set sk = body1.Sketches.Add(planeYZ)
+    Set f = sk.OpenEdition()
+    Rect f, LA / 2 - 20, EP + 3, LA / 2 - 10, EP + 7
+    Rect f, LA / 2 + 6, 10, LA / 2 + 19, 19
+    sk.CloseEdition
+    SymPocket sk, 5
+
+    ' ----- 5. Face avant (x = L) : passage des fils + 2 trous du support capteurs -----
+    Dim plAvant
+    Set plAvant = OffsetPlane(planeYZ, L)
+    Set sk = body1.Sketches.Add(plAvant)
+    Set f = sk.OpenEdition()
+    Rect f, LA / 2 - 15, 10, LA / 2 + 15, 20
+    f.CreateClosedCircle LA / 2 - 20, H / 2, 1.6
+    f.CreateClosedCircle LA / 2 + 20, H / 2, 1.6
+    sk.CloseEdition
+    SymPocket sk, 5
+
+    ' ----- 6. Fond : 8 trous de fixation des berceaux de collier -----
+    Dim rt, xs, ys, j
+    rt = (D_TUBE + JEU) / 2
+    xs = Array(25, L - 25)
+    ys = Array(LA / 2 - (rt + 9), LA / 2 + (rt + 9))
+    Set sk = body1.Sketches.Add(planeXY)
+    Set f = sk.OpenEdition()
+    For i = 0 To 1
+        For j = 0 To 1
+            f.CreateClosedCircle xs(i), ys(j), 1.6
+        Next
+    Next
+    sk.CloseEdition
+    SymPocket sk, 5
+
+    part1.Update
+    CATIA.ActiveWindow.ActiveViewer.Reframe
+End Sub
+
+' ---------- Outils ----------
+Sub SymPocket(sk, d)
+    Dim pk
+    part1.InWorkObject = body1
+    Set pk = sf.AddNewPocket(sk, d)
+    pk.IsSymmetric = True
+    part1.Update
+End Sub
+
+Function OffsetPlane(base, d)
+    If IsEmpty(geoSet) Then
+        Set geoSet = part1.HybridBodies.Add()
+        geoSet.Name = "Plans de construction"
+    End If
+    Dim pl
+    Set pl = hsf.AddNewPlaneOffset(base, d, False)
+    geoSet.AppendHybridShape pl
+    part1.Update
+    Set OffsetPlane = pl
+End Function
+
+Sub Rect(f, x1, y1, x2, y2)
+    f.CreateLine x1, y1, x2, y1
+    f.CreateLine x2, y1, x2, y2
+    f.CreateLine x2, y2, x1, y2
+    f.CreateLine x1, y2, x1, y1
+End Sub
+
+Sub RoundRect(f, x1, y1, x2, y2, rr)
+    f.CreateLine x1 + rr, y1, x2 - rr, y1
+    f.CreateLine x2, y1 + rr, x2, y2 - rr
+    f.CreateLine x2 - rr, y2, x1 + rr, y2
+    f.CreateLine x1, y2 - rr, x1, y1 + rr
+    f.CreateCircle x2 - rr, y1 + rr, rr, -PI / 2, 0
+    f.CreateCircle x2 - rr, y2 - rr, rr, 0, PI / 2
+    f.CreateCircle x1 + rr, y2 - rr, rr, PI / 2, PI
+    f.CreateCircle x1 + rr, y1 + rr, rr, PI, 3 * PI / 2
+End Sub

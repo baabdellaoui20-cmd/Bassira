@@ -1,0 +1,198 @@
+Language="VBSCRIPT"
+' =====================================================================
+'  Canne intelligente - Piece 2 : couvercle
+'  Macro CATIA V5 : Alt+F8 > Selectionner ce fichier > Executer
+'  Repere : face exterieure sur le plan XY, levre vers +Z (sens d'impression)
+' =====================================================================
+Const L = 130, LA = 58, EP = 2, R = 4
+Const CE = 2.5          ' epaisseur du couvercle
+Const LEVRE_H = 1.5, LEVRE_EP = 1.5, JEU = 0.3
+Const X_SOS = 25        ' position du bouton SOS depuis l'arriere
+Const PI = 3.14159265358979
+Dim part1, body1, sf, hsf, geoSet
+
+Sub CATMain()
+    NewPart "Couvercle"
+    Dim sk, f, i, o
+    ' plaque
+    Set sk = SketchAt(0, 0, CE / 2, 1, 0, 0, 0, 1, 0)
+    Set f = sk.OpenEdition()
+    RoundRect f, 0, 0, L, LA, R
+    sk.CloseEdition
+    SymPad sk, CE
+    ' levre (anneau entre deux contours)
+    o = EP + JEU
+    Set sk = SketchAt(0, 0, CE + LEVRE_H / 2, 1, 0, 0, 0, 1, 0)
+    Set f = sk.OpenEdition()
+    RoundRect f, o, o, L - o, LA - o, R - EP
+    RoundRect f, o + LEVRE_EP, o + LEVRE_EP, L - o - LEVRE_EP, LA - o - LEVRE_EP, 0.5
+    sk.CloseEdition
+    SymPad sk, LEVRE_H + 0.02
+    ' trous des 4 vis + bouton SOS
+    Dim bx, by
+    bx = Array(EP + 3.5, L - EP - 3.5, EP + 3.5, L - EP - 3.5)
+    by = Array(EP + 3.5, EP + 3.5, LA - EP - 3.5, LA - EP - 3.5)
+    Set sk = SketchAt(0, 0, 0, 1, 0, 0, 0, 1, 0)
+    Set f = sk.OpenEdition()
+    For i = 0 To 3
+        MCircle f, bx(i), by(i), 1.7
+    Next
+    MCircle f, X_SOS, LA / 2, 6.25
+    sk.CloseEdition
+    SymPocket sk, 12
+    ' rainure circulaire (1 mm) autour du bouton, pour le trouver au toucher
+    Set sk = SketchAt(0, 0, 0, 1, 0, 0, 0, 1, 0)
+    Set f = sk.OpenEdition()
+    MCircle f, X_SOS, LA / 2, 10
+    MCircle f, X_SOS, LA / 2, 8
+    sk.CloseEdition
+    SymPocket sk, 1
+    part1.Update
+    CATIA.ActiveWindow.ActiveViewer.Reframe
+End Sub
+
+' ---------- Outils communs ----------
+Function NewPlane(nx, ny, nz, ox, oy, oz)
+    If IsEmpty(geoSet) Then
+        Set geoSet = part1.HybridBodies.Add()
+        geoSet.Name = "Plans de construction"
+    End If
+    Dim pl
+    Set pl = hsf.AddNewPlaneEquation(nx, ny, nz, nx * ox + ny * oy + nz * oz)
+    geoSet.AppendHybridShape pl
+    part1.Update
+    Set NewPlane = pl
+End Function
+
+' Repere voulu (origine O, axe horizontal Hd, axe vertical Vd) et repere reel de l'esquisse
+Dim gO(2), gH(2), gV(2), rO(8)
+
+' Cree une esquisse dans le plan (O, Hd, Vd). On lit ensuite le repere reel choisi par CATIA
+' et toutes les coordonnees sont converties : le dessin est juste quelle que soit l'orientation.
+Function SketchAt(ox, oy, oz, hx, hy, hz, vx, vy, vz)
+    Dim nx, ny, nz, pl, sk
+    nx = hy * vz - hz * vy
+    ny = hz * vx - hx * vz
+    nz = hx * vy - hy * vx
+    Set pl = NewPlane(nx, ny, nz, ox, oy, oz)
+    part1.InWorkObject = body1
+    Set sk = body1.Sketches.Add(pl)
+    sk.GetAbsoluteAxisData rO
+    gO(0) = ox: gO(1) = oy: gO(2) = oz
+    gH(0) = hx: gH(1) = hy: gH(2) = hz
+    gV(0) = vx: gV(1) = vy: gV(2) = vz
+    Set SketchAt = sk
+End Function
+
+' coordonnees (a, b) dans le repere voulu -> (u, v) dans le repere reel
+Function MU(a, b)
+    Dim k, p, r
+    r = 0
+    For k = 0 To 2
+        p = gO(k) + a * gH(k) + b * gV(k)
+        r = r + (p - rO(k)) * rO(3 + k)
+    Next
+    MU = r
+End Function
+Function MV(a, b)
+    Dim k, p, r
+    r = 0
+    For k = 0 To 2
+        p = gO(k) + a * gH(k) + b * gV(k)
+        r = r + (p - rO(k)) * rO(6 + k)
+    Next
+    MV = r
+End Function
+
+Sub MLine(f, a1, b1, a2, b2)
+    f.CreateLine MU(a1, b1), MV(a1, b1), MU(a2, b2), MV(a2, b2)
+End Sub
+Sub MCircle(f, a, b, rr)
+    f.CreateClosedCircle MU(a, b), MV(a, b), rr
+End Sub
+' arc de t1 a t2 (sens trigonometrique dans le repere voulu)
+Sub MArc(f, a, b, rr, t1, t2)
+    Dim u1, v1, u2, v2, cu, cv, s1, s2
+    cu = MU(a, b): cv = MV(a, b)
+    u1 = MU(a + Cos(t1), b + Sin(t1)) - cu: v1 = MV(a + Cos(t1), b + Sin(t1)) - cv
+    u2 = MU(a + Cos(t2), b + Sin(t2)) - cu: v2 = MV(a + Cos(t2), b + Sin(t2)) - cv
+    s1 = Ang(u1, v1): s2 = Ang(u2, v2)
+    If Miroir() Then
+        Dim tmp: tmp = s1: s1 = s2: s2 = tmp
+    End If
+    If s2 <= s1 Then s2 = s2 + 2 * PI
+    f.CreateCircle cu, cv, rr, s1, s2
+End Sub
+Function Ang(u, v)
+    If u > 0 Then
+        Ang = Atn(v / u)
+    ElseIf u < 0 Then
+        Ang = Atn(v / u) + PI
+    ElseIf v >= 0 Then
+        Ang = PI / 2
+    Else
+        Ang = -PI / 2
+    End If
+End Function
+Function Miroir()
+    Dim hu, hv, vu, vv
+    hu = MU(1, 0) - MU(0, 0): hv = MV(1, 0) - MV(0, 0)
+    vu = MU(0, 1) - MU(0, 0): vv = MV(0, 1) - MV(0, 0)
+    Miroir = (hu * vv - hv * vu) < 0
+End Function
+
+Sub SymPad(sk, thickness)
+    Dim pd
+    part1.InWorkObject = body1
+    Set pd = sf.AddNewPad(sk, thickness / 2)
+    pd.IsSymmetric = True
+    part1.Update
+End Sub
+
+Sub SymPocket(sk, d)
+    Dim pk
+    part1.InWorkObject = body1
+    Set pk = sf.AddNewPocket(sk, d)
+    pk.IsSymmetric = True
+    part1.Update
+End Sub
+
+Sub Rect(f, x1, y1, x2, y2)
+    MLine f, x1, y1, x2, y1
+    MLine f, x2, y1, x2, y2
+    MLine f, x2, y2, x1, y2
+    MLine f, x1, y2, x1, y1
+End Sub
+
+Sub RoundRect(f, x1, y1, x2, y2, rr)
+    MLine f, x1 + rr, y1, x2 - rr, y1
+    MLine f, x2, y1 + rr, x2, y2 - rr
+    MLine f, x2 - rr, y2, x1 + rr, y2
+    MLine f, x1, y2 - rr, x1, y1 + rr
+    MArc f, x2 - rr, y1 + rr, rr, -PI / 2, 0
+    MArc f, x2 - rr, y2 - rr, rr, 0, PI / 2
+    MArc f, x1 + rr, y2 - rr, rr, PI / 2, PI
+    MArc f, x1 + rr, y1 + rr, rr, PI, 3 * PI / 2
+End Sub
+
+Sub Poly(f, pts)
+    Dim k, n
+    n = (UBound(pts) + 1) / 2
+    For k = 0 To n - 1
+        MLine f, pts(2 * k), pts(2 * k + 1), pts(2 * ((k + 1) Mod n)), pts(2 * ((k + 1) Mod n) + 1)
+    Next
+End Sub
+
+Sub NewPart(nom)
+    Dim doc
+    Set doc = CATIA.Documents.Add("Part")
+    Set part1 = doc.Part
+    On Error Resume Next
+    doc.Product.PartNumber = nom   ' ignore si une piece du meme nom est deja ouverte
+    On Error GoTo 0
+    Set body1 = part1.MainBody
+    Set sf = part1.ShapeFactory
+    Set hsf = part1.HybridShapeFactory
+    geoSet = Empty
+    part1.InWorkObject = body1
+End Sub
