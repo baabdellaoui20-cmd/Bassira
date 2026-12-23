@@ -1,39 +1,63 @@
 # Bassira · بصيرة
 
-**La canne intelligente qui guide, protège et rassure les proches.**
+Canne intelligente pour personnes non voyantes, avec son application de guidage et de suivi.
+Projet de fin d'études, Génie Industriel.
 
-Projet de fin d'études – 5e année Génie Industriel (Maroc, 2026).
-
-Bassira est un module électronique qui se fixe sur une canne blanche standard. Il détecte les obstacles au sol et à hauteur de tête, détecte les chutes et envoie un SOS avec la position GPS aux proches. Une application mobile accompagne la canne :
-
-- **Profil utilisateur** (personne non-voyante) : guidage vocal, station de tram la plus proche de Casablanca, « où suis-je ? », commande vocale, connexion Bluetooth à la canne, bouton SOS.
-- **Profil proche** : position en direct sur une carte, alertes SOS, appel direct, station de tram la plus proche de la personne.
+**Application :** https://baabdellaoui20-cmd.github.io/Bassira/
+**Console d'administration (équipe) :** https://baabdellaoui20-cmd.github.io/Bassira/admin.html
 
 ## Contenu du dépôt
 
-| Dossier / fichier | Contenu |
-| --- | --- |
-| `index.html`, `manifest.json`, `sw.js`, icônes | Application Bassira (application web installable, PWA) |
-| `canne-esp32/` | Code de la canne (ESP32, Arduino IDE) et montage de simulation Wokwi |
-| `cao-catia/` | Macros CATIA V5 qui génèrent les pièces du boîtier |
-| `impression-3d/` | Modèle paramétrique OpenSCAD du boîtier |
+| Dossier / fichier | Rôle |
+|---|---|
+| `index.html`, `app.js`, `i18n.js`, `backend.js` | Application (français, anglais, arabe) |
+| `sw.js`, `manifest.json`, icônes | Installation sur l'écran d'accueil, ouverture hors ligne |
+| `admin.html` | Console de l'équipe : fabrication des numéros de série, cartes d'activation, blocage, réinitialisation |
+| `regles-firebase.json` | Règles de sécurité de la base de données |
+| `canne-esp32/canne_v2/` | Code de la canne (ESP32) : obstacles, chute, SOS, Bluetooth, batterie, mise à jour Wi-Fi |
+| `cao-catia/` | Macros CATIA du boîtier |
+| `impression-3d/` | Modèle OpenSCAD du boîtier |
+| `docs/` | Cartes d'activation de démonstration |
 
-## Matériel
+## Fonctionnement
 
-ESP32 DevKit V1 · 2 × HC-SR04 · MPU6050 · GPS NEO-6M · SIM800L · vibreur · buzzer · bouton SOS · batterie 18650 · TP4056 · MT3608
+- **Activation :** chaque canne a un numéro de série et un code d'activation secret, imprimés sur une carte dans la boîte. L'acheteur les saisit au premier lancement et crée son compte. Le code ne sert qu'une fois.
+- **Proches :** l'utilisateur crée un code d'invitation (valable 48 h, une seule fois) dans les Réglages. Il peut retirer un proche à tout moment.
+- **Sécurité :** la position et les alertes ne sont lisibles que par le propriétaire de la canne et ses proches invités. Le contrôle est fait par Firebase, côté serveur.
+- **Mode démo :** tant que Firebase n'est pas configuré, tout fonctionne sur le téléphone, sans internet pour les données. Cartes d'essai : `BSR-DEMO-0001` à `BSR-DEMO-0005` (voir `docs/`).
 
-## Lancer l'application
+## Mise en service de Firebase (une seule fois, environ 15 minutes)
 
-L'application est publiée avec GitHub Pages. Sur le téléphone : ouvrir l'adresse du site puis « Ajouter à l'écran d'accueil ».
+1. Sur https://console.firebase.google.com, créer un projet `bassira` (Google Analytics : inutile).
+2. **Authentication** → Commencer → Mode de connexion → activer **Adresse e-mail/Mot de passe**.
+3. **Realtime Database** → Créer une base → emplacement **Belgique (europe-west1)** → démarrer en **mode verrouillé**.
+4. Onglet **Règles** de la base → coller le contenu de `regles-firebase.json` → **Publier**.
+5. ⚙ **Paramètres du projet** → Général → Vos applications → icône **Web** `</>` → nom `Bassira` → copier `apiKey`.
+6. Dans `backend.js`, remplir :
+   ```js
+   const FIREBASE = {
+     apiKey: 'la clé copiée',
+     dbUrl: 'https://bassira-default-rtdb.europe-west1.firebasedatabase.app'
+   };
+   ```
+   et le numéro du service client dans `SUPPORT`.
+7. Envoyer les fichiers sur GitHub.
+8. **Compte administrateur :** Authentication → Utilisateurs → **Ajouter un utilisateur** : e-mail `admin@bassira.app` et un mot de passe. Copier son **UID**. Dans Realtime Database, ajouter le nœud `admins` → `UID` = `true`. Se connecter ensuite à `admin.html` avec l'identifiant `admin`.
+9. Dans `admin.html` : **Générer** des cannes, puis **Imprimer les cartes**.
 
-En local : ouvrir le dossier dans VS Code et lancer l'extension *Live Server*.
+> La clé `apiKey` de Firebase n'est pas un secret : elle identifie le projet. La protection vient des règles de sécurité de l'étape 4.
 
-## Lancer le code de la canne
+## Code de la canne (ESP32)
 
-1. Arduino IDE + carte **esp32 by Espressif** → *ESP32 Dev Module*.
-2. Ouvrir `canne-esp32/canne/canne.ino`.
-3. `#define SIMULATION 1` pour tester sans GPS ni SIM800L, `0` pour le vrai matériel.
+- Arduino IDE → carte **ESP32 Dev Module** → **Outils > Partition Scheme > Minimal SPIFFS (1.9MB APP with OTA)**.
+- Dans `canne_v2.ino`, mettre le **numéro de série** de la canne (identique à sa carte d'activation) et le numéro qui reçoit les SMS.
+- `SIMULATION 1` : GPS, SIM800L et batterie simulés (pour tester avec l'ESP32 seul). `BLE_ACTIF 0` pour Wokwi, qui ne simule pas le Bluetooth.
+- **Mise à jour par Wi-Fi :** maintenir le bouton SOS 5 s en allumant la canne (3 bips aigus), puis choisir le port réseau dans Arduino IDE.
 
-## Limites et perspectives
+### Nouveaux branchements (version 2)
 
-Application native (Flutter) pour la position en arrière-plan et les notifications, module 4G, serveur sécurisé et conformité à la loi 09-08 (CNDP), services de cartes professionnels.
+| Signal | Branchement |
+|---|---|
+| Niveau de batterie | Batterie + → 100 kΩ → **GPIO 35** → 100 kΩ → GND |
+| Câble de charge branché | Entrée 5 V du TP4056 (IN+) → 10 kΩ → **GPIO 4** → 20 kΩ → GND |
+| Prise de charge | Module **TP4056 USB-C**, accessible par l'ouverture USB-C de la coque |

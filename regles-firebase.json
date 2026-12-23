@@ -1,0 +1,58 @@
+{
+  "rules": {
+    "admins": {
+      "$uid": { ".read": "auth != null && auth.uid == $uid" }
+    },
+    "activation": {
+      ".read": "auth != null && root.child('admins/' + auth.uid).val() == true",
+      ".write": "auth != null && root.child('admins/' + auth.uid).val() == true"
+    },
+    "utilisateurs": {
+      ".read": "auth != null && root.child('admins/' + auth.uid).val() == true",
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+    "invitations": {
+      "$inv": {
+        ".write": "auth != null && ((newData.exists() && !data.exists() && $inv.beginsWith(newData.child('serie').val() + '-') && root.child('cannes/' + newData.child('serie').val() + '/proprietaire').val() == auth.uid) || (!newData.exists() && newData.parent().parent().child('cannes/' + data.child('serie').val() + '/membres/' + auth.uid).val() == $inv))"
+      }
+    },
+    "cannes": {
+      ".read": "auth != null && root.child('admins/' + auth.uid).val() == true",
+      ".write": "auth != null && root.child('admins/' + auth.uid).val() == true",
+      "$s": {
+        ".read": "auth != null && data.child('bloquee').val() != true && (data.child('proprietaire').val() == auth.uid || data.child('membres/' + auth.uid).exists())",
+        "proprietaire": {
+          ".write": "auth != null && !data.exists() && newData.val() == auth.uid && root.child('activation/' + $s + '/' + newData.parent().child('cle').val()).val() == true"
+        },
+        "cle": {
+          ".write": "auth != null && !data.exists() && newData.parent().child('proprietaire').val() == auth.uid"
+        },
+        "membres": {
+          "$uid": {
+            ".write": "auth != null && ((auth.uid == $uid && newData.exists() && root.child('invitations/' + newData.val() + '/serie').val() == $s && root.child('invitations/' + newData.val() + '/t').val() > now - 172800000) || (!newData.exists() && (auth.uid == $uid || newData.parent().parent().child('proprietaire').val() == auth.uid)))"
+          }
+        },
+        "noms": {
+          "$uid": {
+            ".write": "auth != null && ((auth.uid == $uid && (!newData.exists() || newData.parent().parent().child('membres/' + $uid).exists())) || (!newData.exists() && newData.parent().parent().child('proprietaire').val() == auth.uid))"
+          }
+        },
+        "profil": { ".write": "auth != null && newData.parent().child('proprietaire').val() == auth.uid" },
+        "lieux": { ".write": "auth != null && newData.parent().child('proprietaire').val() == auth.uid" },
+        "position": { ".write": "auth != null && newData.parent().child('proprietaire').val() == auth.uid && data.parent().child('bloquee').val() != true" },
+        "alertes": { ".write": "auth != null && newData.parent().child('proprietaire').val() == auth.uid && data.parent().child('bloquee').val() != true" },
+        "zone": { ".write": "auth != null && (newData.parent().child('proprietaire').val() == auth.uid || newData.parent().child('membres/' + auth.uid).exists())" }
+      }
+    },
+    "historique": {
+      ".write": "auth != null && root.child('admins/' + auth.uid).val() == true",
+      "$s": {
+        ".read": "auth != null && root.child('cannes/' + $s + '/bloquee').val() != true && (root.child('cannes/' + $s + '/proprietaire').val() == auth.uid || root.child('cannes/' + $s + '/membres/' + auth.uid).exists())",
+        ".write": "auth != null && root.child('cannes/' + $s + '/proprietaire').val() == auth.uid"
+      }
+    }
+  }
+}

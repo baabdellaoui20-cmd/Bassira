@@ -1,7 +1,7 @@
 {
   "name": "Bassira – بصيرة",
   "short_name": "Bassira",
-  "description": "Bassira, la canne intelligente : guidage vocal, stations de tram, suivi et alertes SOS pour les proches.",
+  "description": "Bassira, la canne intelligente : guidage vocal, stations de tram, suivi et alertes SOS pour les proches. Français, English, العربية.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bassira · Administration</title>
+<style>
+/* Console d'administration Bassira : réservée à l'équipe (comptes listés dans /admins) */
+:root{--brand:#0b6e8a;--ink:#132430;--muted:#5d6b75;--ok:#1d8a4e;--sos:#d62828;--warn:#e08e0b}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#f4f6f8}
+header{background:var(--brand);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:19px;flex:1}
+.wrap{max-width:1200px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 10px #0001;margin-bottom:14px}
+h2{margin:0 0 10px;font-size:16px}
+input,select{font:inherit;padding:9px;border:2px solid #cfd8de;border-radius:8px}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;background:#e7eef2;color:var(--ink)}
+button.p{background:var(--brand);color:#fff}button.r{background:var(--sos);color:#fff}
+.muted{color:var(--muted);font-size:13px}.err{color:var(--sos);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{background:var(--brand);color:#fff;text-align:left;padding:7px}
+td{border-bottom:1px solid #e3e9ed;padding:7px;vertical-align:middle}
+td .mono,.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.etat{font-weight:700}.e-libre{color:var(--muted)}.e-active{color:var(--ok)}.e-bloquee{color:var(--sos)}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.stat{background:#eef6f9;border-radius:10px;padding:10px;text-align:center}.stat b{display:block;font-size:24px;color:var(--brand)}
+#cartes{display:none}
+.carte{width:85.6mm;height:54mm;border:1px solid #999;border-radius:3mm;padding:3mm 4mm;display:inline-flex;gap:3mm;margin:2mm;page-break-inside:avoid;font-size:7.5pt;line-height:1.3;vertical-align:top;background:#fff}
+.carte .g{flex:1;display:flex;flex-direction:column}
+.carte .logo{font-size:15pt;font-weight:800;color:var(--brand)}
+.carte .val{font:700 10.5pt ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px}
+.carte .qr{width:21mm;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1mm;font-size:6pt;text-align:center}
+.carte .qr img,.carte .qr canvas{width:21mm!important;height:21mm!important}
+.carte .ar{direction:rtl;text-align:right}
+@media print{
+  body{background:#fff}
+  header,.wrap{display:none!important}
+  #cartes{display:block!important}
+  @page{size:A4;margin:10mm}
+}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+<header><h1>Bassira · Administration</h1><span id="qui" class="muted" style="color:#fff"></span><button id="deco" hidden>Se déconnecter</button></header>
+<div class="wrap">
+  <div class="card" id="login">
+    <h2>Connexion de l'équipe</h2>
+    <p class="muted" id="demoInfo"></p>
+    <div class="flex">
+      <input id="ident" placeholder="Identifiant" autocomplete="username" autocapitalize="none">
+      <input id="mdp" type="password" placeholder="Mot de passe" autocomplete="current-password">
+      <button class="p" id="go">Se connecter</button>
+    </div>
+    <p class="err" id="loginErr"></p>
+  </div>
+
+  <div id="console" hidden>
+    <div class="card stats">
+      <div class="stat"><b id="nTot">0</b>cannes créées</div>
+      <div class="stat"><b id="nAct">0</b>activées</div>
+      <div class="stat"><b id="nLib">0</b>en stock</div>
+      <div class="stat"><b id="nBlo">0</b>bloquées</div>
+    </div>
+    <div class="card">
+      <h2>Fabriquer de nouvelles cannes</h2>
+      <p class="muted">Crée les numéros de série et les codes d'activation à imprimer sur les cartes glissées dans les boîtes.</p>
+      <div class="flex">
+        <label>Préfixe <input id="prefixe" value="BSR-2026-" size="12" class="mono"></label>
+        <label>Quantité <input id="qte" type="number" value="5" min="1" max="200" style="width:80px"></label>
+        <button class="p" id="generer">Générer</button>
+        <button id="imprimer">Imprimer les cartes des cannes en stock</button>
+      </div>
+      <p class="muted" id="genMsg"></p>
+    </div>
+    <div class="card">
+      <h2>Parc de cannes</h2>
+      <div class="flex" style="margin-bottom:8px"><input id="filtre" placeholder="Rechercher (série, nom…)"><button id="rafraichir">Actualiser</button></div>
+      <div style="overflow:auto"><table>
+        <thead><tr><th>Série</th><th>État</th><th>Utilisateur</th><th>Proches</th><th>Dernière position</th><th>Batterie</th><th>Code d'activation</th><th>Actions</th></tr></thead>
+        <tbody id="liste"></tbody>
+      </table></div>
+      <p class="err" id="actErr"></p>
+    </div>
+    <div class="card">
+      <h2>Service client : que faire ?</h2>
+      <ul class="muted" style="font-size:14px">
+        <li><b>Mot de passe oublié, nouveau téléphone, revente</b> : « Réinitialiser » crée un nouveau code d'activation. Communiquez-le au client, qui réactive la canne avec un nouveau compte.</li>
+        <li><b>Canne perdue ou volée</b> : « Bloquer ». Plus personne ne voit la position ni n'envoie de données. « Débloquer » rétablit l'accès.</li>
+        <li><b>Problème technique</b> : demandez au client d'ouvrir Aide, puis « Tester mon téléphone », et de vous envoyer le résultat par WhatsApp.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+<div id="cartes"></div>
+
+<script>window.BASSIRA_ADMIN = true;</script>
+<script src="backend.js"></script>
+<script>
+'use strict';
+{
+const $ = id => document.getElementById(id);
+let donnees = {cannes: {}, activation: {}};
+$('demoInfo').textContent = modeDemo()
+  ? "Mode démo : Firebase n'est pas configuré, les données restent dans ce navigateur. N'importe quel identifiant fonctionne."
+  : "Seuls les comptes ajoutés dans /admins de la base Firebase peuvent entrer.";
+
+async function entrer() {
+  $('loginErr').textContent = '';
+  const ident = normIdent($('ident').value), mdp = $('mdp').value;
+  try {
+    if (modeDemo()) await Auth.inscrireOuConnecter(ident || 'admin', mdp || 'admin123');
+    else {
+      await Auth.connecter(ident, mdp);
+      if ((await DB.get('admins/' + Auth.session.uid)) !== true) { Auth.deconnecter(); throw new ErreurBassira('PAS_ADMIN'); }
+    }
+    ouvrir();
+  } catch (e) {
+    $('loginErr').textContent = e.code === 'PAS_ADMIN' ? "Ce compte n'est pas administrateur." :
+      e.code === 'err_login' ? 'Identifiant ou mot de passe incorrect.' : e.code === 'err_net' ? 'Pas de connexion internet.' : 'Erreur : ' + (e.detail || e.code || e.message);
+  }
+}
+$('go').onclick = entrer;
+$('mdp').onkeydown = e => { if (e.key === 'Enter') entrer(); };
+$('deco').onclick = () => { Auth.deconnecter(); location.reload(); };
+
+function ouvrir() {
+  $('login').hidden = true; $('console').hidden = false; $('deco').hidden = false;
+  $('qui').textContent = Auth.session.ident + (modeDemo() ? ' · DÉMO' : '');
+  charger();
+}
+async function charger() {
+  $('actErr').textContent = '';
+  try {
+    const [c, a] = await Promise.all([DB.get('cannes'), DB.get('activation')]);
+    donnees = {cannes: c || {}, activation: a || {}};
+    afficher();
+  } catch (e) { $('actErr').textContent = 'Lecture impossible : ' + (e.code === 'REFUS' ? 'accès refusé (vérifiez /admins et les règles).' : e.code); }
+}
+const series = () => [...new Set([...Object.keys(donnees.cannes), ...Object.keys(donnees.activation)])].sort();
+const codeDe = s => Object.keys(donnees.activation[s] || {})[0] || '';
+const etatDe = c => c.bloquee ? 'bloquee' : c.proprietaire ? 'active' : 'libre';
+const ETATS = {libre: 'En stock', active: 'Activée', bloquee: 'Bloquée'};
+
+function afficher() {
+  const f = $('filtre').value.trim().toLowerCase(), tb = $('liste'); tb.replaceChildren();
+  let n = {libre: 0, active: 0, bloquee: 0};
+  for (const s of series()) {
+    const c = donnees.cannes[s] || {}, e = etatDe(c); n[e]++;
+    const nom = (c.profil && c.profil.nom) || '';
+    if (f && !(s.toLowerCase().includes(f) || nom.toLowerCase().includes(f))) continue;
+    const tr = document.createElement('tr');
+    const cell = (txt, cls) => { const td = document.createElement('td'); td.textContent = txt; if (cls) td.className = cls; tr.append(td); return td; };
+    cell(s, 'mono');
+    cell(ETATS[e], 'etat e-' + e);
+    cell(nom + (c.profil && c.profil.tel ? ' · ' + c.profil.tel : '') || '—');
+    cell(String(Object.keys(c.membres || {}).length));
+    cell(c.position ? new Date(c.position.t).toLocaleString('fr-FR') : '—');
+    cell(c.position && c.position.batt != null ? c.position.batt + ' %' : '—');
+    cell(e === 'libre' ? joliCode(codeDe(s)) : '(utilisé)', 'mono');
+    const td = cell(''), fl = document.createElement('div'); fl.className = 'flex';
+    const b1 = document.createElement('button');
+    b1.textContent = c.bloquee ? 'Débloquer' : 'Bloquer';
+    b1.onclick = () => action(() => DB.put('cannes/' + s + '/bloquee', c.bloquee ? null : true));
+    const b2 = document.createElement('button'); b2.className = 'r'; b2.textContent = 'Réinitialiser';
+    b2.onclick = () => {
+      if (!confirm('Réinitialiser ' + s + ' ?\nLe propriétaire et ses proches perdront l\'accès, l\'historique sera effacé, et un nouveau code d\'activation sera créé.')) return;
+      const code = hasard(8);
+      action(async () => {
+        await DB.put('cannes/' + s, {creee: c.creee || Date.now()});
+        await DB.put('activation/' + s, {[code]: true});
+        await DB.del('historique/' + s);
+        alert('Nouveau code d\'activation pour ' + s + ' : ' + joliCode(code));
+      });
+    };
+    fl.append(b1, b2); td.append(fl); tb.append(tr);
+  }
+  $('nTot').textContent = series().length; $('nAct').textContent = n.active; $('nLib').textContent = n.libre; $('nBlo').textContent = n.bloquee;
+}
+async function action(fn) {
+  try { await fn(); await charger(); } catch (e) { $('actErr').textContent = 'Action impossible : ' + (e.code === 'REFUS' ? 'accès refusé.' : e.code); }
+}
+$('filtre').oninput = afficher;
+$('rafraichir').onclick = charger;
+
+$('generer').onclick = () => action(async () => {
+  const pre = normSerie($('prefixe').value), q = Math.max(1, Math.min(200, Number($('qte').value) || 1));
+  if (!pre) return;
+  let max = 0;
+  for (const s of series()) if (s.startsWith(pre)) max = Math.max(max, Number(s.slice(pre.length)) || 0);
+  const maj = {}, crees = [];
+  for (let i = 1; i <= q; i++) {
+    const s = pre + String(max + i).padStart(4, '0');
+    maj['activation/' + s] = {[hasard(8)]: true}; maj['cannes/' + s + '/creee'] = Date.now(); crees.push(s);
+  }
+  await DB.patch(maj);
+  $('genMsg').textContent = q + ' canne(s) créée(s) : ' + crees[0] + (q > 1 ? ' à ' + crees.at(-1) : '') + '.';
+});
+
+$('imprimer').onclick = () => {
+  const box = $('cartes'); box.replaceChildren();
+  const stock = series().filter(s => etatDe(donnees.cannes[s] || {}) === 'libre' && codeDe(s));
+  if (!stock.length) { alert('Aucune canne en stock.'); return; }
+  for (const s of stock) {
+    const d = document.createElement('div'); d.className = 'carte';
+    d.innerHTML = `<div class="g"><div class="logo">Bassira <span style="font-weight:400">بصيرة</span></div>
+      <div>N° de série / Serial / الرقم التسلسلي</div><div class="val"></div>
+      <div style="margin-top:1mm">Code d'activation / Activation code / رمز التفعيل</div><div class="val"></div>
+      <div style="margin-top:auto">1. Ouvrez / Open : <b></b><br>2. « Activer ma canne » / "Activate my cane"</div>
+      <div class="ar">افتح الرابط ثم اختر «تفعيل عصاي»</div></div>
+      <div class="qr"><div class="q"></div><div>Scannez pour activer</div></div>`;
+    const v = d.querySelectorAll('.val'); v[0].textContent = s; v[1].textContent = joliCode(codeDe(s));
+    d.querySelector('b').textContent = APP_URL.replace(/^https:\/\//, '');
+    box.append(d);
+    if (window.QRCode) new QRCode(d.querySelector('.q'), {text: APP_URL + '?serie=' + encodeURIComponent(s), width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M});
+  }
+  setTimeout(() => print(), 500);
+};
+}
+</script>
+</body>
+</html>
