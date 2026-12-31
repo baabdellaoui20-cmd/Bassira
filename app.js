@@ -276,6 +276,10 @@ function initUtilisateur() {
   if (utilInit) return;
   utilInit = true;
   synchroniserLieux();
+  // Nettoyage des alertes de plus de 7 jours
+  DB.get('cannes/' + S() + '/alertes').then(j => {
+    for (const [k, a] of Object.entries(j || {})) if (a.t < Date.now() - 7 * 864e5) DB.del('cannes/' + S() + '/alertes/' + k).catch(() => {});
+  }).catch(() => {});
   // Nettoyage de l'historique de plus de 7 jours
   DB.get('historique/' + S(), true).then(j => {
     if (!j) return;
@@ -601,9 +605,13 @@ function afficher(d) {
     const nv = alertes.at(-1); alertesConnues = alertes.length; alarme();
     notifier(t('p_banner', {nom}), typeAlerte(nv.type) + ' — ' + heure(nv.t));
   }
-  const vues = Store.get('vues_' + S(), 0), nouvelles = alertes.length - vues;
+  // Alerte « non vue » = plus récente que le dernier « J'ai vu » de ce téléphone.
+  // Première ouverture : seules les alertes des 30 dernières minutes comptent (pas les anciens essais).
+  let vuJusqua = Store.get('vuJusqua_' + S(), null);
+  if (vuJusqua === null) { vuJusqua = Date.now() - 30 * 60000; Store.set('vuJusqua_' + S(), vuJusqua); }
+  const nouvelles = alertes.filter(a => a.t > vuJusqua).length;
   if (nouvelles > 0) etat('p_sos', 'sos'); else if (age > 90) etat('p_off', 'off'); else etat('p_ok', 'ok');
-  $('banniere').textContent = t('p_banner', {nom}); $('banniere').style.display = nouvelles > 0 ? 'block' : 'none';
+  $('banTxt').textContent = t('p_banner', {nom}); $('banniere').style.display = nouvelles > 0 ? 'block' : 'none';
   if (carte) point.setStyle({fillColor: nouvelles > 0 ? '#d62828' : '#0b6e8a'});
   $('maj').textContent = t('p_received', {h: new Date(pos0.t).toLocaleTimeString(T().locale), s: Math.max(0, Math.round(age))});
   $('lienMaps').href = 'https://maps.google.com/?q=' + p[0] + ',' + p[1];
@@ -662,11 +670,15 @@ $('zoneOff').onclick = async () => {
 };
 $('immobile').onchange = e => { Store.set('immobileMin', Number(e.target.value)); immobileSignale = false; };
 $('centrer').onclick = () => { suivre = true; if (carte && dernier && dernier.position) carte.setView([dernier.position.lat, dernier.position.lon], 17); };
-$('vu').onclick = () => {
+// « J'ai vu » : la bannière et l'état SOS s'arrêtent jusqu'à la prochaine alerte
+function alerteVue() {
   if (!dernier) return;
-  Store.set('vues_' + S(), Object.keys(dernier.alertes || {}).length + alertesLocales.length);
+  const ts = Object.values(dernier.alertes || {}).concat(alertesLocales).map(a => a.t);
+  Store.set('vuJusqua_' + S(), Math.max(Date.now(), ...ts));
   afficher(dernier);
-};
+}
+$('vu').onclick = alerteVue;
+$('banVu').onclick = alerteVue;
 $('notifOn').onclick = async () => {
   if (!('Notification' in window)) { $('notifMsg').textContent = t('notif_unsupported'); return; }
   const r = await Notification.requestPermission();
