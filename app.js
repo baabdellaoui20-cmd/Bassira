@@ -611,7 +611,7 @@ function afficher(d) {
   if (vuJusqua === null) { vuJusqua = Date.now() - 30 * 60000; Store.set('vuJusqua_' + S(), vuJusqua); }
   const nouvelles = alertes.filter(a => a.t > vuJusqua).length;
   if (nouvelles > 0) etat('p_sos', 'sos'); else if (age > 90) etat('p_off', 'off'); else etat('p_ok', 'ok');
-  $('banTxt').textContent = t('p_banner', {nom}); $('banniere').style.display = nouvelles > 0 ? 'block' : 'none';
+  ($('banTxt') || $('banniere')).textContent = t('p_banner', {nom}); $('banniere').style.display = nouvelles > 0 ? 'block' : 'none';
   if (carte) point.setStyle({fillColor: nouvelles > 0 ? '#d62828' : '#0b6e8a'});
   $('maj').textContent = t('p_received', {h: new Date(pos0.t).toLocaleTimeString(T().locale), s: Math.max(0, Math.round(age))});
   $('lienMaps').href = 'https://maps.google.com/?q=' + p[0] + ',' + p[1];
@@ -678,7 +678,7 @@ function alerteVue() {
   afficher(dernier);
 }
 $('vu').onclick = alerteVue;
-$('banVu').onclick = alerteVue;
+if ($('banVu')) $('banVu').onclick = alerteVue;   // absent si index.html n'est pas encore à jour
 $('notifOn').onclick = async () => {
   if (!('Notification' in window)) { $('notifMsg').textContent = t('notif_unsupported'); return; }
   const r = await Notification.requestPermission();
