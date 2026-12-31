@@ -431,26 +431,30 @@ $('sosCompte').addEventListener('pointerdown', () => {
   dire(t('v_sos_cancel'), true);
 });
 
-// SOS en secouant fort le téléphone (4 secousses en 1,5 s)
+// SOS en secouant fort le téléphone (3 secousses en 1,5 s)
 let secousses = [];
 function surMouvement(e) {
-  const a = e.accelerationIncludingGravity;
-  if (!a || a.x == null || rebours) return;
-  if (Math.hypot(a.x, a.y, a.z) > 25) {
+  const a = e.accelerationIncludingGravity || e.acceleration;
+  if (!a || a.x == null || rebours || document.hidden) return;
+  if (Math.hypot(a.x, a.y, a.z) > 20) {             // ≈ 2 g : une vraie secousse, pas la marche
     const now = Date.now();
     secousses = secousses.filter(x => now - x < 1500);
-    if (!secousses.length || now - secousses.at(-1) > 150) secousses.push(now);
-    if (secousses.length >= 4) { secousses = []; compteARebours('SOS_SECOUE'); }
+    if (!secousses.length || now - secousses.at(-1) > 200) secousses.push(now);
+    if (secousses.length >= 3) { secousses = []; compteARebours('SOS_SECOUE'); }
   }
 }
-async function activerSecousse() {
+// À appeler depuis un toucher (iPhone : l'autorisation « Mouvements » ne se demande qu'ainsi)
+async function activerSecousse(annoncer) {
   removeEventListener('devicemotion', surMouvement);
   if (!Store.get('secouer', false)) return;
+  if (typeof DeviceMotionEvent === 'undefined') { if (annoncer) dire(t('v_shake_na'), true); return; }
   try {
-    if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission &&
-        (await DeviceMotionEvent.requestPermission()) !== 'granted') return;   // iPhone : autorisation demandée
-  } catch (e) { return; }
+    if (DeviceMotionEvent.requestPermission && (await DeviceMotionEvent.requestPermission()) === 'denied') {   // 'prompt' (Chrome récent) : on écoute quand même
+      if (annoncer) dire(t('v_shake_denied'), true); return;
+    }
+  } catch (e) { if (annoncer) dire(t('v_shake_denied'), true); return; }
   addEventListener('devicemotion', surMouvement);
+  if (annoncer) dire(t('v_shake_on'), true);
 }
 
 // ---------- Commande vocale ----------
@@ -739,7 +743,7 @@ function afficherProches(noms) {
 }
 $('vitesse').oninput = e => { Store.set('vitesse', Number(e.target.value)); $('vitVal').textContent = '×' + Number(e.target.value).toFixed(1); };
 $('testVoix').onclick = () => dire(t('v_test'), true);
-$('secouer').onchange = e => { Store.set('secouer', e.target.checked); activerSecousse(); };
+$('secouer').onchange = e => { Store.set('secouer', e.target.checked); activerSecousse(true); };
 $('rSave').onclick = async () => {
   try { await DB.put('cannes/' + S() + '/profil', {nom: $('rNom').value.trim(), tel: $('rTel').value.trim()}); $('rSaved').textContent = t('r_saved'); }
   catch (e) { $('regErr').textContent = messageErreur(e); }

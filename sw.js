@@ -1,6 +1,6 @@
 // Service worker : garde l'interface de Bassira en cache pour qu'elle s'ouvre même sans réseau.
 // Les données (Firebase), la carte et les comptes passent toujours par le réseau.
-const CACHE = 'bassira-v6';
+const CACHE = 'bassira-v7';
 const FICHIERS = ['./', './index.html', './app.js', './i18n.js', './backend.js', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS))); });
 self.addEventListener('activate', e => e.waitUntil(
